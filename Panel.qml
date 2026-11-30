@@ -1,5 +1,7 @@
 import QtQuick
+import Quickshell as QS
 import Quickshell.Io
+import "Agenda.js" as Agenda
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -51,8 +53,9 @@ Panel {
   // happens behind that; otherwise you stare at an empty grid every time.
   property var todayCache: []
   property var weekCache: []
-  property var upcoming: null
-  property int nowMinutes: 0
+  QS.SystemClock { id: clock; precision: QS.SystemClock.Minutes }
+  readonly property var upcoming: Agenda.upcoming(todayCache[0], clock.date)
+  readonly property int nowMinutes: clock.hours * 60 + clock.minutes
   property bool reachable: true
 
   // Which day the panel is showing. 0 is today; the bar stays about today even
@@ -315,7 +318,7 @@ Panel {
 
   // A fetch that is already running is out of date: you have picked another day
   // or calendar in the meantime. Letting it finish and doing nothing left the
-  // grid empty until the next minute, so it is cut short and the new one starts
+  // grid empty until the next refresh, so it is cut short and the new one starts
   // as soon as it is gone.
   property bool refreshPending: false
   property bool aborting: false
@@ -376,6 +379,11 @@ Panel {
     if (listProc.running) return
     listProc.command = [root.script, "day", "0"]
     listProc.running = true
+  }
+
+  function refreshAgenda() {
+    if (opened) refresh()
+    else refreshToday()
   }
 
   // Keeping the week warm on its own, separate from the panel. Fetching seven
@@ -460,7 +468,10 @@ Panel {
       var isPlainToday = data.mode === "day" && ownAndCurrent
       var isPlainWeek = data.mode === "week" && ownAndCurrent
       if (isPlainToday) todayCache = incoming
-      if (isPlainWeek) weekCache = incoming
+      if (isPlainWeek) {
+        weekCache = incoming
+        todayCache = incoming.filter(function(day) { return day.is_today })
+      }
 
       // Only take this on when the answer matches what you are looking at now.
       // A slow answer about yesterday must not overwrite today, and with the
@@ -472,7 +483,6 @@ Panel {
         days = incoming
       }
 
-      nowMinutes = data.now_minutes || 0
       datePath = data.date_path || ""
       dateLabel = data.date_label || ""
       calendarProvider = data.provider || "google"
@@ -494,9 +504,6 @@ Panel {
         compactApplied = true
       }
       if (!writingCalendars) visibleCalendars = data.visible || []
-      // The bar is about today: paging around in the panel must not change it,
-      // or the countdown stops meaning anything.
-      if (data.is_today && !showBorrowed) upcoming = data.upcoming || null
       if (cursor >= ringLength) cursor = -1
     } catch (e) {
       reachable = false
@@ -703,8 +710,8 @@ Panel {
   // whole journey from noticing to being in the call.
   readonly property int notifyMinutes: 1
 
-  // Which appointment has already been announced, so a minute-by-minute
-  // refresh does not announce the same call again, and so the next one still
+  // Which appointment has already been announced, so a clock tick or fetch
+  // does not announce the same call again, and so the next one still
   // gets its own.
   property string notifiedKey: ""
 
@@ -862,11 +869,10 @@ Panel {
     cursor = Math.max(1, Math.min(ring.length, cursor + delta))
   }
 
-  // The clock moves this every minute and so does a refresh that brings back a
-  // different next appointment, which is exactly the two ways the last minute
-  // can arrive. The timer calls announceJoin() too, because a refresh that
-  // lands between ticks changes `upcoming` without moving this number.
-  onMinutesUntilChanged: announceJoin()
+  // A fetch can replace a meeting with another at the same start time.
+  // Let both the clock and the selected meeting settle before notifying.
+  onMinutesUntilChanged: Qt.callLater(root.announceJoin)
+  onUpcomingChanged: Qt.callLater(root.announceJoin)
 
   onOpenedChanged: {
     if (opened) {
@@ -1003,23 +1009,10 @@ Panel {
     }
   }
 
-  // Every minute, so the now line keeps up. The calendar itself rarely changes,
-  // but fetching again is cheap enough to do both at once.
-  Timer {
-    interval: 60000
-    running: true
-    repeat: true
-    triggeredOnStart: true
-    // With the panel closed this is about the bar, and the bar is always about
-    // your own day today, whatever you were looking at last time.
-    onTriggered: {
-      if (root.opened) root.refresh()
-      else root.refreshToday()
-      // After the refresh, not before: the minute that just passed is what
-      // decides whether this is the last one.
-      root.announceJoin()
-    }
-  }
+  // Poll on five-minute wall-clock boundaries, including the change of day.
+  readonly property double refreshSlot: Math.floor(clock.date.getTime() / 300000)
+  onRefreshSlotChanged: Qt.callLater(root.refreshAgenda)
+  Component.onCompleted: Qt.callLater(root.refreshAgenda)
 
   Timer {
     interval: 1800000
@@ -1098,7 +1091,7 @@ Panel {
     }
 
     onPressed: function(b) {
-      if (b === Qt.MiddleButton) root.refresh()
+      if (b === Qt.MiddleButton) root.refreshAgenda()
       else if (b === Qt.RightButton) root.toggleCompact()
       else root.toggle()
     }
