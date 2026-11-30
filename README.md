@@ -163,7 +163,7 @@ Three more keys are optional:
 
 `skipCalendars` is only the starting position: it decides which calendars come unticked the first time you open the picker, and after that the picker is the answer. `skipTitles` drops appointments by name, which is useful for a standing block that would otherwise take a row every day. `borrowedCalendar` adds a toggle at the bottom that swaps your own day for a colleague's, for when you are looking for a slot in their week. Leave it out and the toggle is not drawn at all.
 
-The widget refreshes the agenda every five minutes. The countdown and join reminders use the cached appointments and update every minute. Middle-click the bar widget to fetch changes immediately.
+The widget fetches today's agenda every five minutes while the panel is closed. With the panel open it refreshes the view you’re looking at instead. The countdown and join reminders use cached appointments and update every minute. Middle-click the bar widget to fetch immediately.
 
 ## Light themes
 
@@ -202,6 +202,10 @@ Every appointment carries its start and end, its duration in minutes, the calend
 The command reads the provider from `config.json`; `MEETINGS_PROVIDER=microsoft`
 or `MEETINGS_PROVIDER=ical MEETINGS_ICAL_PATH=/path/to/calendar.ics` overrides
 it for one invocation.
+
+## Running the tests
+
+Run `python -m unittest discover -s tests` for the backend and `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests` for the cached meeting selection.
 
 ## Removing it
 

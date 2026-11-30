@@ -144,7 +144,7 @@ def dismiss_key(row, day):
 
 
 # gcalcli stores its token here, and without one it starts an interactive auth
-# flow of its own. A bar widget that refreshes every minute must never do that,
+# flow of its own. A bar widget that refreshes unattended must never do that,
 # so the token is checked before gcalcli is called at all.
 GCALCLI_OAUTH = home_path("XDG_DATA_HOME", ".local/share", "gcalcli", "oauth")
 
@@ -1295,7 +1295,7 @@ def upcoming_from(timed, now):
 
 
 # The list of calendars changes about never, and asking gcalcli for it on every
-# refresh would mean a second process every minute. An hour old is fresh enough.
+# refresh would mean a second process each time. An hour old is fresh enough.
 CACHE_PATH = home_path("XDG_CACHE_HOME", ".cache", "omarchy-meetings", "calendars.json")
 CACHE_MAX_AGE = 3600
 
@@ -1453,7 +1453,7 @@ def main():
 
     if command == "attendees":
         # One appointment, asked for at the moment you open it. Not on every
-        # refresh: that would be an API call a minute for something you only
+        # refresh: that would be an extra API call for something you only
         # ever see when you ask for it.
         calendar_name = ARGV[1] if len(ARGV) > 1 else ""
         event_id = ARGV[2] if len(ARGV) > 2 else ""

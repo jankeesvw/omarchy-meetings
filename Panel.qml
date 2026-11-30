@@ -318,7 +318,7 @@ Panel {
 
   // A fetch that is already running is out of date: you have picked another day
   // or calendar in the meantime. Letting it finish and doing nothing left the
-  // grid empty until the next minute, so it is cut short and the new one starts
+  // grid empty until the next refresh, so it is cut short and the new one starts
   // as soon as it is gone.
   property bool refreshPending: false
   property bool aborting: false
@@ -379,6 +379,11 @@ Panel {
     if (listProc.running) return
     listProc.command = [root.script, "day", "0"]
     listProc.running = true
+  }
+
+  function refreshAgenda() {
+    if (opened) refresh()
+    else refreshToday()
   }
 
   // Keeping the week warm on its own, separate from the panel. Fetching seven
@@ -705,8 +710,8 @@ Panel {
   // whole journey from noticing to being in the call.
   readonly property int notifyMinutes: 1
 
-  // Which appointment has already been announced, so a minute-by-minute
-  // refresh does not announce the same call again, and so the next one still
+  // Which appointment has already been announced, so a clock tick or fetch
+  // does not announce the same call again, and so the next one still
   // gets its own.
   property string notifiedKey: ""
 
@@ -1004,18 +1009,10 @@ Panel {
     }
   }
 
-  Timer {
-    interval: 300000
-    running: true
-    repeat: true
-    triggeredOnStart: true
-    // With the panel closed this is about the bar, and the bar is always about
-    // your own day today, whatever you were looking at last time.
-    onTriggered: {
-      if (root.opened) root.refresh()
-      else root.refreshToday()
-    }
-  }
+  // Poll on five-minute wall-clock boundaries, including the change of day.
+  readonly property double refreshSlot: Math.floor(clock.date.getTime() / 300000)
+  onRefreshSlotChanged: Qt.callLater(root.refreshAgenda)
+  Component.onCompleted: Qt.callLater(root.refreshAgenda)
 
   Timer {
     interval: 1800000
@@ -1094,7 +1091,7 @@ Panel {
     }
 
     onPressed: function(b) {
-      if (b === Qt.MiddleButton) root.refresh()
+      if (b === Qt.MiddleButton) root.refreshAgenda()
       else if (b === Qt.RightButton) root.toggleCompact()
       else root.toggle()
     }
